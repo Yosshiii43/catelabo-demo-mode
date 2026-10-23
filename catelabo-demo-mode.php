@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Catelabo Demo Mode
- * Description: デモサイト専用の3層明示(上部常時バー+フッター注記/CF7送信無効化/noindex,nofollow)と、SNSアイコンのデモ表示(リンク無効)。デモ環境でのみ有効化すること。仕様正本: product/docs/demosite_design_v1_0.md ⑥
+ * Description: デモサイト専用の3層明示(上部常時バー+フッター注記/CF7送信無効化/noindex,nofollow)と、SNSアイコンのデモ表示(リンク無効)、管理者だけに出る色とフォントペアを試すパネル。デモ環境でのみ有効化すること。仕様正本: product/docs/demosite_design_v1_0.md ⑥
  * Version: 1.1.2
  * Author: Mew Works (Catelabo)
  * Author URI: https://catelabo.com
@@ -283,3 +283,167 @@ function catelabo_demo_sns_script() {
 	<?php
 }
 add_action( 'wp_footer', 'catelabo_demo_sns_script', 20 );
+
+
+/* =========================================================
+ * 層5: 色とフォントペアをその場で試すパネル(管理者のみ・standard-01のみ)
+ * ビデオ通話でお客様にデザインを選んでいただくとき、ビルドもカスタマイザーも
+ * 使わずに、その場で色(--skin-main/--skin-accent/--skin-base)とフォントペアを
+ * 切り替えて見せるための道具。サイトの設定(データベース)には何も書き込まない。
+ * 選んだ値はブラウザを閉じるまで sessionStorage に覚え、ページを移っても続く。
+ * 訪問者・顧客アカウントには表示しない。
+ * ======================================================= */
+
+/** パネルを出すかどうか */
+function catelabo_demo_try_enabled() {
+	if ( is_admin() || is_customize_preview() ) {
+		return false;
+	}
+	if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) ) {
+		return false;
+	}
+	if ( ! function_exists( 'catelabo_base_current_skin' ) || 'standard-01' !== catelabo_base_current_skin() ) {
+		return false;
+	}
+	return true;
+}
+
+/** フォントペアごとの Google Fonts のURL(テーマの登録を正本として読む) */
+function catelabo_demo_try_pair_fonts() {
+	if ( ! function_exists( 'catelabo_base_skins' ) ) {
+		return array();
+	}
+	$skins = catelabo_base_skins();
+	return isset( $skins['standard-01']['pair_fonts'] ) ? $skins['standard-01']['pair_fonts'] : array();
+}
+
+function catelabo_demo_try_panel() {
+	if ( ! catelabo_demo_try_enabled() ) {
+		return;
+	}
+	$pair_fonts = catelabo_demo_try_pair_fonts();
+	$labels     = array(
+		'classic' => 'classic',
+		'modern'  => 'modern',
+		'soft'    => 'soft',
+	);
+	?>
+<style id="catelabo-demo-try-css">
+.cdt{position:fixed;left:16px;bottom:16px;z-index:100000;font:13px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;color:#222;letter-spacing:0}
+.cdt *{box-sizing:border-box;font:inherit;letter-spacing:0}
+.cdt__toggle{border:0;border-radius:999px;padding:8px 16px;background:#2C4770;color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.cdt__toggle:focus-visible,.cdt button:focus-visible,.cdt input:focus-visible{outline:2px solid #2C4770;outline-offset:2px}
+.cdt__panel{width:288px;margin-bottom:10px;padding:16px;border-radius:10px;background:#fff;box-shadow:0 10px 32px rgba(0,0,0,.22);display:grid;gap:12px}
+.cdt__panel[hidden]{display:none}
+.cdt__head{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.cdt__close{border:0;background:none;font-size:18px;line-height:1;cursor:pointer;color:#666;padding:4px}
+.cdt__row{display:grid;grid-template-columns:64px 40px 1fr;gap:8px;align-items:center}
+.cdt__row input[type=color]{width:40px;height:32px;padding:0;border:1px solid #ccc;border-radius:4px;background:#fff;cursor:pointer}
+.cdt__row input[type=text]{width:100%;height:32px;padding:0 8px;border:1px solid #ccc;border-radius:4px;font-family:ui-monospace,Menlo,monospace}
+.cdt__row input[type=text][aria-invalid=true]{border-color:#B62430}
+.cdt details{border-top:1px solid #eee;padding-top:8px}
+.cdt summary{cursor:pointer;color:#555}
+.cdt details .cdt__row{margin-top:8px}
+.cdt__result{display:grid;gap:6px;border-top:1px solid #eee;padding-top:10px;color:#555}
+.cdt__chip{display:flex;align-items:center;gap:8px}
+.cdt__chip i{display:inline-block;width:40px;height:22px;border-radius:4px;border:1px solid rgba(0,0,0,.08)}
+.cdt__chip--btn i{background:var(--color-primary)}
+.cdt__chip--cta i{background:var(--skin-main);color:var(--std-cta-ink);font-style:normal;font-size:11px;text-align:center;line-height:22px}
+.cdt__pairs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cdt__pairs button,.cdt__reset{border:1px solid #ccc;border-radius:6px;background:#fff;padding:6px 0;cursor:pointer}
+.cdt__pairs button[aria-pressed=true]{background:#2C4770;border-color:#2C4770;color:#fff}
+.cdt__reset{width:100%;color:#555}
+</style>
+<div class="cdt" id="catelabo-demo-try">
+	<div class="cdt__panel" id="cdt-panel" hidden>
+		<div class="cdt__head"><span>色とフォントを試す</span><button type="button" class="cdt__close" id="cdt-close" aria-label="閉じる">×</button></div>
+		<div class="cdt__row"><label for="cdt-main-text">メイン</label><input type="color" id="cdt-main" aria-label="メインの色"><input type="text" id="cdt-main-text" inputmode="text" maxlength="7"></div>
+		<details>
+			<summary>アクセント・ベースの色</summary>
+			<div class="cdt__row"><label for="cdt-accent-text">アクセント</label><input type="color" id="cdt-accent" aria-label="アクセントの色"><input type="text" id="cdt-accent-text" maxlength="7"></div>
+			<div class="cdt__row"><label for="cdt-base-text">ベース</label><input type="color" id="cdt-base" aria-label="ベースの色"><input type="text" id="cdt-base-text" maxlength="7"></div>
+		</details>
+		<div class="cdt__result">
+			<span class="cdt__chip cdt__chip--btn"><i></i>ボタン・ラベルなどに使われる色</span>
+			<span class="cdt__chip cdt__chip--cta"><i>文字</i>お問い合わせの帯</span>
+		</div>
+		<div>
+			<div style="margin-bottom:6px;color:#555">フォントペア</div>
+			<div class="cdt__pairs" role="group" aria-label="フォントペア">
+				<?php foreach ( $labels as $key => $label ) : ?>
+				<button type="button" data-pair="<?php echo esc_attr( $key ); ?>" aria-pressed="false"><?php echo esc_html( $label ); ?></button>
+				<?php endforeach; ?>
+			</div>
+		</div>
+		<button type="button" class="cdt__reset" id="cdt-reset">デモの色とフォントに戻す</button>
+	</div>
+	<button type="button" class="cdt__toggle" id="cdt-toggle" aria-expanded="false" aria-controls="cdt-panel">色を試す</button>
+</div>
+<script id="catelabo-demo-try-js">
+(function () {
+	const PAIR_FONTS = <?php echo wp_json_encode( $pair_fonts ); ?>;
+	const PAIRS = ['classic', 'modern', 'soft'];
+	const KEY = 'catelaboDemoTry';
+	const body = document.body;
+	const $ = (id) => document.getElementById(id);
+	const toHex = (v) => {
+		v = (v || '').trim();
+		if (/^#[0-9a-f]{6}$/i.test(v)) { return v.toUpperCase(); }
+		if (/^#[0-9a-f]{3}$/i.test(v)) { return ('#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3]).toUpperCase(); }
+		return '';
+	};
+	const css = getComputedStyle(body);
+	const DEFAULTS = {
+		main: toHex(css.getPropertyValue('--skin-main')),
+		accent: toHex(css.getPropertyValue('--skin-accent')),
+		base: toHex(css.getPropertyValue('--skin-base')),
+		pair: PAIRS.find((p) => body.classList.contains('pair-' + p)) || 'classic'
+	};
+	const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+	const save = (s) => { try { sessionStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
+	let state = Object.assign({}, DEFAULTS, load());
+
+	const ensureFont = (pair) => {
+		const url = PAIR_FONTS[pair];
+		if (!url || document.querySelector('link[data-cdt-pair="' + pair + '"]')) { return; }
+		const link = document.createElement('link');
+		link.rel = 'stylesheet';
+		link.href = url;
+		link.dataset.cdtPair = pair;
+		document.head.appendChild(link);
+	};
+	const apply = () => {
+		['main', 'accent', 'base'].forEach((k) => {
+			if (state[k] && state[k] !== DEFAULTS[k]) { body.style.setProperty('--skin-' + k, state[k]); }
+			else { body.style.removeProperty('--skin-' + k); }
+			$('cdt-' + k).value = state[k] || DEFAULTS[k];
+			$('cdt-' + k + '-text').value = state[k] || DEFAULTS[k];
+			$('cdt-' + k + '-text').removeAttribute('aria-invalid');
+		});
+		if (state.pair !== DEFAULTS.pair) { ensureFont(state.pair); }
+		PAIRS.forEach((p) => body.classList.toggle('pair-' + p, p === state.pair));
+		document.querySelectorAll('.cdt__pairs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pair === state.pair)));
+		save(state);
+	};
+
+	['main', 'accent', 'base'].forEach((k) => {
+		$('cdt-' + k).addEventListener('input', (e) => { state[k] = toHex(e.target.value); apply(); });
+		$('cdt-' + k + '-text').addEventListener('change', (e) => {
+			const hex = toHex(e.target.value);
+			if (!hex) { e.target.setAttribute('aria-invalid', 'true'); return; }
+			state[k] = hex; apply();
+		});
+	});
+	document.querySelectorAll('.cdt__pairs button').forEach((b) => b.addEventListener('click', () => { state.pair = b.dataset.pair; apply(); }));
+	$('cdt-reset').addEventListener('click', () => { state = Object.assign({}, DEFAULTS); apply(); });
+	const panel = $('cdt-panel'), toggle = $('cdt-toggle');
+	const setOpen = (open) => { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); };
+	toggle.addEventListener('click', () => setOpen(panel.hidden));
+	$('cdt-close').addEventListener('click', () => { setOpen(false); toggle.focus(); });
+	document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { setOpen(false); toggle.focus(); } });
+	apply();
+})();
+</script>
+	<?php
+}
+add_action( 'wp_footer', 'catelabo_demo_try_panel', 30 );
