@@ -345,10 +345,12 @@ function catelabo_demo_try_panel() {
 .cdt summary{cursor:pointer;color:#555}
 .cdt details .cdt__row{margin-top:8px}
 .cdt__result{display:grid;gap:6px;border-top:1px solid #eee;padding-top:10px;color:#555}
-.cdt__chip{display:flex;align-items:center;gap:8px}
-.cdt__chip i{display:inline-block;width:40px;height:22px;border-radius:4px;border:1px solid rgba(0,0,0,.08)}
-.cdt__chip--btn i{background:var(--color-primary)}
-.cdt__chip--cta i{background:var(--skin-main);color:var(--std-cta-ink);font-style:normal;font-size:11px;text-align:center;line-height:22px}
+.cdt__chip{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:8px}
+.cdt__chip i{display:inline-block;width:52px;height:26px;border-radius:4px;border:1px solid rgba(0,0,0,.08);font-style:normal;font-size:12px;font-weight:700;text-align:center;line-height:24px}
+.cdt__chip--fill i{background:var(--skin-main);color:var(--std-cta-ink)}
+.cdt__chip--text i{background:var(--skin-base);color:var(--color-primary)}
+.cdt__ratio{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#333;white-space:nowrap}
+.cdt__ratio.is-low{color:#B62430;font-weight:700}
 .cdt__pairs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .cdt__pairs button,.cdt__reset{border:1px solid #ccc;border-radius:6px;background:#fff;padding:6px 0;cursor:pointer}
 .cdt__pairs button[aria-pressed=true]{background:#2C4770;border-color:#2C4770;color:#fff}
@@ -364,8 +366,8 @@ function catelabo_demo_try_panel() {
 			<div class="cdt__row"><label for="cdt-base-text">ベース</label><input type="color" id="cdt-base" aria-label="ベースの色"><input type="text" id="cdt-base-text" maxlength="7"></div>
 		</details>
 		<div class="cdt__result">
-			<span class="cdt__chip cdt__chip--btn"><i></i>ボタン・ラベルなどに使われる色</span>
-			<span class="cdt__chip cdt__chip--cta"><i>文字</i>お問い合わせの帯</span>
+			<span class="cdt__chip cdt__chip--fill"><i id="cdt-fill">文字</i>ボタン・バッジ・お問い合わせの帯<span class="cdt__ratio" id="cdt-fill-ratio"></span></span>
+			<span class="cdt__chip cdt__chip--text"><i id="cdt-text">文字</i>小さな文字・リンク<span class="cdt__ratio" id="cdt-text-ratio"></span></span>
 		</div>
 		<div>
 			<div style="margin-bottom:6px;color:#555">フォントペア</div>
@@ -424,7 +426,24 @@ function catelabo_demo_try_panel() {
 		PAIRS.forEach((p) => body.classList.toggle('pair-' + p, p === state.pair));
 		document.querySelectorAll('.cdt__pairs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pair === state.pair)));
 		save(state);
+		showRatios();
 	};
+
+	/* 見本の文字と背景のコントラスト比（WCAG）。4.5未満なら赤字 */
+	const cv = document.createElement('canvas');
+	cv.width = cv.height = 1;
+	const cx = cv.getContext('2d', { willReadFrequently: true });
+	const rgb = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return Array.from(cx.getImageData(0, 0, 1, 1).data).slice(0, 3); };
+	const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+	const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+	const showRatio = (chipId, outId) => {
+		const s = getComputedStyle($(chipId));
+		const r = ratio(s.color, s.backgroundColor);
+		const out = $(outId);
+		out.textContent = r.toFixed(2) + ':1';
+		out.classList.toggle('is-low', r < 4.5);
+	};
+	const showRatios = () => { showRatio('cdt-fill', 'cdt-fill-ratio'); showRatio('cdt-text', 'cdt-text-ratio'); };
 
 	['main', 'accent', 'base'].forEach((k) => {
 		$('cdt-' + k).addEventListener('input', (e) => { state[k] = toHex(e.target.value); apply(); });
