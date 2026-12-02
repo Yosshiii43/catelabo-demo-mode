@@ -560,7 +560,7 @@ function catelabo_demo_try_panel_glow() {
 			<summary>合わせる2色（にじみの1色目・3色目）</summary>
 			<div class="cdt__row"><label for="cdt-sub-a-text">1色目</label><input type="color" id="cdt-sub-a" aria-label="にじみの1色目"><input type="text" id="cdt-sub-a-text" maxlength="7"></div>
 			<div class="cdt__row"><label for="cdt-sub-b-text">3色目</label><input type="color" id="cdt-sub-b" aria-label="にじみの3色目"><input type="text" id="cdt-sub-b-text" maxlength="7"></div>
-			<button type="button" class="cdt__match" id="cdt-match">お客様の色から自動で合わせる</button>
+			<button type="button" class="cdt__match" id="cdt-match">お客様の色に合わせる（自動に戻す）</button>
 		</details>
 		<div class="cdt__result">
 			<span class="cdt__chip cdt__chip--ink"><i id="cdt-ink">文字</i>本文<span class="cdt__ratio" id="cdt-ink-ratio"></span></span>
@@ -579,7 +579,8 @@ function catelabo_demo_try_panel_glow() {
 	const KEY = 'catelaboDemoTry:standard-02';
 	/* 淡くする範囲（skin-standard-02.scss の設定ブロックの説明「L 0.82〜0.92」に合わせる） */
 	const PALE = { lMin: 0.82, lMax: 0.92, cMax: 0.09 };
-	/* 自動で合わせる：デモの3色（空色・ラベンダー・ピンク）の関係をそのまま当てる */
+	/* 合わせる2色の自動：デモの3色（空色・ラベンダー・ピンク）の関係をそのまま当てる。
+	 * 2色を手で変えるまでは、お客様の色を変えるたびに追いかける（subAuto）。手で変えたら固定 */
 	const MATCH = { a: { dl: 0.023, cm: 0.78, dh: -46 }, b: { dl: 0.044, cm: 0.8, dh: 51 }, lMax: 0.93 };
 	const body = document.body;
 	const $ = (id) => document.getElementById(id);
@@ -682,13 +683,22 @@ function catelabo_demo_try_panel_glow() {
 
 	const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
 	const save = (s) => { try { sessionStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
-	const fresh = () => ({ input: DEFAULTS.main, pale: true, subA: DEFAULTS.subA, subB: DEFAULTS.subB });
+	const fresh = () => ({ input: DEFAULTS.main, pale: true, subAuto: true, subA: DEFAULTS.subA, subB: DEFAULTS.subB });
 	let state = Object.assign(fresh(), load());
 	const mainOf = () => (state.pale ? paleOf(state.input) : state.input);
+	/* 当てる2色。自動のときは、デモの色ならデモの2色そのまま、それ以外はお客様の色から作る */
+	const subsOf = (main) => {
+		if (!state.subAuto) { return { a: state.subA, b: state.subB }; }
+		if (main === DEFAULTS.main) { return { a: DEFAULTS.subA, b: DEFAULTS.subB }; }
+		return { a: matchOf(main, 'a'), b: matchOf(main, 'b') };
+	};
 
 	const PROPS = ['glw-main', 'glw-sub-a', 'glw-sub-b'].concat(SHADES.map((s) => s.name));
 	const apply = () => {
 		const main = mainOf();
+		const sub = subsOf(main);
+		state.subA = sub.a;
+		state.subB = sub.b;
 		const isDemo = main === DEFAULTS.main && state.subA === DEFAULTS.subA && state.subB === DEFAULTS.subB;
 		if (isDemo) {
 			PROPS.forEach((p) => body.style.removeProperty('--' + p));
@@ -704,7 +714,8 @@ function catelabo_demo_try_panel_glow() {
 			$('cdt-' + k + '-text').removeAttribute('aria-invalid');
 		});
 		$('cdt-pale').checked = state.pale;
-		$('cdt-note').innerHTML = '当てている色 <code>' + main + '</code>' + (main !== state.input ? '（淡くしました）' : '');
+		$('cdt-note').innerHTML = '当てている色 <code>' + main + '</code>' + (main !== state.input ? '（淡くしました）' : '')
+			+ '<br>合わせる2色：' + (state.subAuto ? 'お客様の色に合わせて自動' : '手で決めた色');
 		save(state);
 		showRatios();
 	};
@@ -724,15 +735,17 @@ function catelabo_demo_try_panel_glow() {
 
 	const KEYS = { 'input': 'input', 'sub-a': 'subA', 'sub-b': 'subB' };
 	Object.keys(KEYS).forEach((k) => {
-		$('cdt-' + k).addEventListener('input', (e) => { state[KEYS[k]] = toHex(e.target.value); apply(); });
+		/* 2色を手で変えたら、自動をやめてその色に固定する */
+		const set = (hex) => { state[KEYS[k]] = hex; if (k !== 'input') { state.subAuto = false; } apply(); };
+		$('cdt-' + k).addEventListener('input', (e) => set(toHex(e.target.value)));
 		$('cdt-' + k + '-text').addEventListener('change', (e) => {
 			const hex = toHex(e.target.value);
 			if (!hex) { e.target.setAttribute('aria-invalid', 'true'); return; }
-			state[KEYS[k]] = hex; apply();
+			set(hex);
 		});
 	});
 	$('cdt-pale').addEventListener('change', (e) => { state.pale = e.target.checked; apply(); });
-	$('cdt-match').addEventListener('click', () => { const m = mainOf(); state.subA = matchOf(m, 'a'); state.subB = matchOf(m, 'b'); apply(); });
+	$('cdt-match').addEventListener('click', () => { state.subAuto = true; apply(); });
 	$('cdt-reset').addEventListener('click', () => { state = fresh(); apply(); });
 
 	/* SCSSの【設定ブロック】にそのまま貼れる3行 */
